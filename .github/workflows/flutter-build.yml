@@ -26,37 +26,28 @@ jobs:
         with:
           channel: stable
 
-      - name: Create Android project
-        run: |
-          flutter create --project-name app --org com.as444bajje --platforms=android .
+      - name: Generate Android platform
+        run: flutter create --platforms=android --org com.as444bajje .
 
-      - name: Create Firebase options
+      - name: Create Firebase configuration
         run: |
           cat > lib/firebase_options.dart <<'EOF'
           import 'package:firebase_core/firebase_core.dart';
-          import 'package:flutter/foundation.dart'
-              show defaultTargetPlatform, kIsWeb, TargetPlatform;
+          import 'package:flutter/foundation.dart';
 
           class DefaultFirebaseOptions {
             static FirebaseOptions get currentPlatform {
-              if (kIsWeb) {
-                throw UnsupportedError('Web is not configured.');
+              if (defaultTargetPlatform == TargetPlatform.android) {
+                return const FirebaseOptions(
+                  apiKey: 'AIzaSyB3M97B6Ys5WhT1nnljods2tRPX7UF87Rw',
+                  appId: '1:928208149703:android:f6b0a0cffb114bbd22f2e2',
+                  messagingSenderId: '928208149703',
+                  projectId: 'as444-bajje',
+                  storageBucket: 'as444-bajje.firebasestorage.app',
+                );
               }
-              switch (defaultTargetPlatform) {
-                case TargetPlatform.android:
-                  return android;
-                default:
-                  throw UnsupportedError('Platform not configured.');
-              }
+              throw UnsupportedError('Platform not configured');
             }
-
-            static const FirebaseOptions android = FirebaseOptions(
-              apiKey: 'AIzaSyB3M97B6Ys5WhT1nnljods2tRPX7UF87Rw',
-              appId: '1:928208149703:android:f6b0a0cffb114bbd22f2e2',
-              messagingSenderId: '928208149703',
-              projectId: 'as444-bajje',
-              storageBucket: 'as444-bajje.firebasestorage.app',
-            );
           }
           EOF
 
