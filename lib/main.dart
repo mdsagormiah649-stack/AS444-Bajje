@@ -1,4 +1,3 @@
-
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -23,8 +22,8 @@ class AS444App extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      debugShowCheckedModeBanner: false,
       title: 'AS444 Bajje',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: Colors.deepPurple,
@@ -49,8 +48,8 @@ class AuthGate extends StatelessWidget {
             body: Center(child: CircularProgressIndicator()),
           );
         }
-        if (!snapshot.hasData) return const LoginPage();
-        return const HomePage();
+        if (snapshot.hasData) return const HomePage();
+        return const LoginPage();
       },
     );
   }
@@ -68,9 +67,9 @@ class _LoginPageState extends State<LoginPage> {
   final password = TextEditingController();
   bool loading = false;
 
-  void message(String value) {
+  void showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(value)),
+      SnackBar(content: Text(message)),
     );
   }
 
@@ -86,15 +85,15 @@ class _LoginPageState extends State<LoginPage> {
       );
 
       await result.user!.reload();
-      final currentUser = FirebaseAuth.instance.currentUser!;
+      final user = FirebaseAuth.instance.currentUser!;
 
-      if (!currentUser.emailVerified) {
-        await currentUser.sendEmailVerification();
+      if (!user.emailVerified) {
+        await user.sendEmailVerification();
         await FirebaseAuth.instance.signOut();
-        message('ইমেইল যাচাই করে আবার Login করুন।');
+        showMessage('ইমেইল যাচাই করে আবার Login করুন।');
       }
     } catch (e) {
-      message('Login সমস্যা: $e');
+      showMessage('Login সমস্যা: $e');
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -124,9 +123,9 @@ class _LoginPageState extends State<LoginPage> {
       await result.user!.sendEmailVerification();
       await FirebaseAuth.instance.signOut();
 
-      message('Account তৈরি হয়েছে। ইমেইল যাচাই করুন।');
+      showMessage('Account তৈরি হয়েছে। ইমেইল যাচাই করুন।');
     } catch (e) {
-      message('Registration সমস্যা: $e');
+      showMessage('Registration সমস্যা: $e');
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -235,6 +234,7 @@ class HomePage extends StatelessWidget {
               child: ListTile(
                 leading: const Icon(Icons.admin_panel_settings),
                 title: const Text('Admin Panel'),
+                trailing: const Icon(Icons.arrow_forward_ios),
                 onTap: () {
                   Navigator.push(
                     context,
@@ -250,7 +250,7 @@ class HomePage extends StatelessWidget {
             child: Text(
               'Available Games',
               style: TextStyle(
-                fontSize: 22,
+                fontSize: 23,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -272,11 +272,10 @@ class DemoWallet extends StatefulWidget {
 class _DemoWalletState extends State<DemoWallet> {
   bool loading = false;
 
-  DocumentReference get userDoc {
-    return FirebaseFirestore.instance
-        .collection('users')
-        .doc(FirebaseAuth.instance.currentUser!.uid);
-  }
+  DocumentReference get userDoc =>
+      FirebaseFirestore.instance
+          .collection('users')
+          .doc(FirebaseAuth.instance.currentUser!.uid);
 
   Future<void> changePoints(int amount, String type) async {
     if (loading) return;
@@ -296,29 +295,23 @@ class _DemoWalletState extends State<DemoWallet> {
             throw Exception('পর্যাপ্ত Demo Points নেই');
           }
 
-          final history = {
-            'type': type,
-            'points': amount.abs(),
-            'time': Timestamp.now(),
-          };
-
           transaction.set(
             userDoc,
             {
               'email': FirebaseAuth.instance.currentUser!.email,
               'walletPoints': current + amount,
-              'history': FieldValue.arrayUnion([history]),
+              'history': FieldValue.arrayUnion([
+                {
+                  'type': type,
+                  'points': amount.abs(),
+                  'time': Timestamp.now(),
+                }
+              ]),
             },
             SetOptions(merge: true),
           );
         },
       );
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$type সফল হয়েছে')),
-        );
-      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -360,13 +353,13 @@ class _DemoWalletState extends State<DemoWallet> {
                 Text(
                   '$points Demo Points',
                   style: const TextStyle(
-                    fontSize: 28,
+                    fontSize: 27,
                     color: Colors.deepPurple,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 const Text('পরীক্ষামূলক পয়েন্ট — আসল টাকা নয়'),
-                const SizedBox(height: 15),
+                const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(
@@ -380,7 +373,7 @@ class _DemoWalletState extends State<DemoWallet> {
                         child: const Text('Add 100'),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: ElevatedButton(
                         onPressed: loading
@@ -402,7 +395,8 @@ class _DemoWalletState extends State<DemoWallet> {
                 if (history.isEmpty)
                   const Text('এখনো কোনো লেনদেন হয়নি'),
                 ...history.reversed.take(10).map((item) {
-                  final entry = Map<String, dynamic>.from(item);
+                  final entry =
+                      Map<String, dynamic>.from(item as Map);
 
                   return ListTile(
                     dense: true,
@@ -425,54 +419,82 @@ class GameList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<QuerySnapshot>(
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: FirebaseFirestore.instance
           .collection('games')
           .snapshots(),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
-          return const Text('Game লোড হয়নি');
+          return Text('Game লোড হয়নি: ${snapshot.error}');
         }
 
-        if (!snapshot.hasData) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(
             child: CircularProgressIndicator(),
           );
         }
 
-        if (snapshot.data!.docs.isEmpty) {
+        final games = snapshot.data?.docs ?? [];
+
+        if (games.isEmpty) {
           return const Text('কোনো Game নেই');
         }
 
         return Column(
-          children: snapshot.data!.docs.map((doc) {
-            final data = doc.data() as Map<String, dynamic>;
+          children: games.map((doc) {
+            final data = doc.data();
             final gameName =
                 data['name']?.toString() ?? 'Game';
 
             return Card(
-              child: ListTile(
-                leading: const Icon(
-                  Icons.sports_esports,
-                  color: Colors.deepPurple,
-                  size: 32,
-                ),
-                title: Text(gameName),
-                subtitle: Text(
-                  data['description']?.toString() ?? '',
-                ),
-                trailing: ElevatedButton(
-                  child: const Text('Play'),
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => DemoSlotPage(
-                          gameName: gameName,
+              margin: const EdgeInsets.only(bottom: 12),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.sports_esports,
+                          size: 32,
+                          color: Colors.deepPurple,
                         ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            gameName,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      data['description']?.toString() ?? '',
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        icon: const Icon(Icons.play_arrow),
+                        label: const Text('PLAY GAME'),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => DemoSlotPage(
+                                gameName: gameName,
+                              ),
+                            ),
+                          );
+                        },
                       ),
-                    );
-                  },
+                    ),
+                  ],
                 ),
               ),
             );
@@ -496,6 +518,8 @@ class DemoSlotPage extends StatefulWidget {
 }
 
 class _DemoSlotPageState extends State<DemoSlotPage> {
+  final Random random = Random();
+
   final List<String> symbols = [
     '🍒',
     '🍋',
@@ -505,18 +529,11 @@ class _DemoSlotPageState extends State<DemoSlotPage> {
     '7️⃣',
   ];
 
-  final Random random = Random();
-
   List<String> reels = ['🍒', '🍋', '🍇'];
   String result = 'Spin চাপ দিয়ে খেলুন';
-  bool spinning = false;
 
   void spin() {
-    if (spinning) return;
-
     setState(() {
-      spinning = true;
-
       reels = List.generate(
         3,
         (_) => symbols[random.nextInt(symbols.length)],
@@ -527,17 +544,13 @@ class _DemoSlotPageState extends State<DemoSlotPage> {
       } else {
         result = 'আবার চেষ্টা করুন!';
       }
-
-      spinning = false;
     });
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.gameName),
-      ),
+      appBar: AppBar(title: Text(widget.gameName)),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -580,7 +593,7 @@ class _DemoSlotPageState extends State<DemoSlotPage> {
               ),
               const SizedBox(height: 25),
               ElevatedButton(
-                onPressed: spinning ? null : spin,
+                onPressed: spin,
                 child: const Text('SPIN'),
               ),
               const SizedBox(height: 15),
@@ -657,9 +670,7 @@ class _AdminPageState extends State<AdminPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Admin Panel'),
-      ),
+      appBar: AppBar(title: const Text('Admin Panel')),
       body: Padding(
         padding: const EdgeInsets.all(20),
         child: ListView(
@@ -688,9 +699,7 @@ class _AdminPageState extends State<AdminPage> {
               ),
             ),
             if (loading)
-              const Center(
-                child: CircularProgressIndicator(),
-              ),
+              const Center(child: CircularProgressIndicator()),
           ],
         ),
       ),
